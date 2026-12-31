@@ -1,130 +1,106 @@
 # LunAI
 
-MVP em português: envie uma imagem JPG/PNG/WebP e pergunte sobre ela. O backend FastAPI oferece adaptadores independentes para OpenAI (API hospedada) e Ollama (modelo vision local); nenhum provedor fica embutido no frontend.
+Assistente visual em português: envie, arraste ou cole (`Ctrl+V`) uma imagem JPG/PNG/WebP e converse sobre ela em tempo real. O backend **FastAPI** oferece adaptadores independentes para **Google Gemini** (`gemini-helium`), **OpenAI Responses** (`gpt-4o-mini`), **APIs compatíveis com OpenAI Chat Completions** (OpenRouter, Groq, Together, vLLM) e **Ollama** (modelos locais); nenhuma chave fica exposta no navegador.
 
-## Recomendação
+## Destaques da Versão 0.3
 
-**Para começar, use OpenAI API com `gpt-4o-mini`**, configure um teto de gastos no painel e acompanhe o uso. É um modelo multimodal que aceita imagens e tende a ser simples de integrar; pagamento por uso significa custo inicial baixo, mas não é gratuito e pode crescer conforme imagens/tokens. Na tabela oficial consultada em 2026-11-13, a página do modelo exibe preços de texto de **US$ 0,15 por milhão de tokens de entrada e US$ 0,60 por milhão de tokens de saída**; imagem é tarifada/converte em tokens conforme resolução e detalhes, portanto não estime o custo apenas pelo tamanho da pergunta. Consulte o preço atualizado antes de produção. A API tem limites de taxa e disponibilidade dependentes da conta.
+- **Interface 100% em português com Modo Escuro:** Área de *Drag & Drop*, pré-visualização da miniatura, colagem direta da área de transferência (`Ctrl+V`), atalho de câmera para celular e alternância entre tema claro/escuro respeitando a preferência do sistema.
+- **Otimização automática de imagem no navegador:** Fotos de alta resolução acima de ~2,8 MB ou `2048 px` são redimensionadas localmente via `<canvas>` antes do envio, economizando tokens de visão, acelerando conexões móveis e evitando o erro `413` do limite de `4,5 MB` de plataformas Serverless como a **Vercel**.
+- **Conversa contínua com Streaming (SSE):** Suporte a perguntas de acompanhamento mantendo a imagem e o histórico recente em contexto, respostas transmitidas em tempo real (`/api/ask/stream`), formatação Markdown segura contra XSS e botão **Copiar**.
+- **System Prompt anti-alucinação:** Diretrizes calibradas para separar fatos visíveis de inferências, sinalizar incerteza/oclusão, marcar trechos `[ilegível]` em transcrições (OCR) e resistir a *prompt injection* visual.
+- **Segurança e CI:** Validação de assinatura binária (*magic bytes*), cabeçalhos HTTP de segurança (`Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`), `store=False` nos provedores em nuvem e pipeline **GitHub Actions** executando `pytest`.
 
-**Opção local/gratuita em uso: Ollama + `llama3.2-vision:11b`**. O software/modelo pode ser executado sem pagar por chamada, mas exige baixar vários GB e hardware adequado. O modelo 11B é mais realista em GPU com cerca de 8–16 GB de VRAM, conforme quantização/contexto; CPU ou pouca memória funciona mais devagar, e o modelo 90B requer recursos substancialmente maiores. Requisitos reais variam com quantização, tamanho de contexto e concorrência. Há também `minicpm-v` no catálogo Ollama; verifique licença específica do modelo e termos aplicáveis antes de uso comercial.
+---
 
-O modelo Llama 3.2 Vision usa licença Llama 3.2, não uma licença permissiva OSI padrão. Revise o acordo e a política de uso da Meta, especialmente para distribuição/uso comercial. Local evita enviar imagem a um serviço externo, mas o computador e logs continuam sendo responsabilidade do operador; inferência local não equivale a privacidade garantida. Ollama é o runtime, não uma garantia de que cada modelo seja open-source ou livre de restrições.
+## Como configurar os Provedores (Local ou na Vercel)
 
-Python e FastAPI são tecnologias sem custo de licença para este MVP. Usá-los não reduz tokens, custo de inferência, hospedagem nem requisitos de hardware por si só.
-
-## Proteção básica contra abuso
-
-O endpoint `/api/ask` limita por padrão 10 pedidos por IP a cada 60 segundos. Ajuste `RATE_LIMIT_REQUESTS` e `RATE_LIMIT_WINDOW_SECONDS` no `.env`. O limitador é em memória, apropriado apenas para desenvolvimento/uma instância: reiniciar o servidor zera o histórico, e múltiplos workers/instâncias não compartilham limites. Para produção, adicionar limitação distribuída (por exemplo Redis), autenticação, HTTPS e configuração explícita de proxies confiáveis; não confie em `X-Forwarded-For` fornecido diretamente pelo cliente.
-
-## Validação automática
-
-```bash
-pytest -q
-```
-
-Os testes cobrem rota inicial, saúde do serviço e validação básica de uploads/perguntas e do limite de pedidos.
-
-## Configuração
-
-Requer Python 3.10+.
+Copie o arquivo de exemplo e preencha apenas as variáveis do provedor desejado:
 
 ```bash
 python -m venv .venv
-# macOS/Linux
-source .venv/bin/activate
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Copie `.env.example` para `.env` e edite `.env` localmente. Para OpenAI, substitua `cole_sua_chave_aqui` por uma chave criada na plataforma, mantendo `MODEL_PROVIDER=openai` e `MODEL_NAME=gpt-4o-mini`. A chave nunca vai para o navegador e `.env` está excluído do Git. A API e seu faturamento são separados da assinatura ChatGPT. Não cole sua chave no chat nem a envie ao GitHub.
+### Opção 1: Google Gemini (Recomendado — rápido e com tier gratuito no Google AI Studio)
+```env
+MODEL_PROVIDER=gemini
+MODEL_NAME=gemini-helium
+GEMINI_API_KEY=sua_chave_do_google_ai_studio
+```
 
-Para Ollama, instale pelo site oficial, baixe e teste um modelo vision:
+### Opção 2: OpenAI Responses API (`gpt-4o-mini`)
+```env
+MODEL_PROVIDER=openai
+MODEL_NAME=gpt-4o-mini
+OPENAI_API_KEY=sua_chave_da_openai
+```
 
+### Opção 3: Qualquer API compatível com `/v1/chat/completions` (OpenRouter, Groq, Together, OpenAI)
+> **Dica para produção na Vercel:** Se você usa uma URL compatível (`OPENAI_BASE_URL`) que não implementa `/v1/responses`, utilize `MODEL_PROVIDER=openai_chat`.
+```env
+MODEL_PROVIDER=openai_chat
+MODEL_NAME=gpt-4o-mini
+OPENAI_API_KEY=sua_chave
+OPENAI_BASE_URL=https://api.openai.com/v1
+```
+
+### Opção 4: Execução local com Ollama (`llama3.2-vision:11b`)
 ```bash
 ollama pull llama3.2-vision:11b
 ```
+```env
+MODEL_PROVIDER=ollama
+MODEL_NAME=llama3.2-vision:11b
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+```
 
-No `.env`, configure `MODEL_PROVIDER=ollama`, `MODEL_NAME=llama3.2-vision:11b`, `OLLAMA_BASE_URL=http://127.0.0.1:11434`. O servidor Ollama deve estar ativo.
+---
 
-Inicie:
+## Executando localmente
 
 ```bash
 uvicorn src.main:app --reload
 ```
 
-Acesse http://127.0.0.1:8000. Verificação simples: `GET /health`; documentação da API em `/docs`.
+Acesse `http://127.0.0.1:8000`. Saúde do serviço em `GET /health` e documentação OpenAPI em `/docs`.
 
-## Teste local passo a passo
+## Testes Automatizados
 
-1. Instale Python 3.10+ e extraia o projeto para uma pasta local.
-2. Abra um terminal nessa pasta e crie/ative o ambiente virtual conforme as instruções acima.
-3. Instale as dependências com `pip install -r requirements.txt`.
-4. Copie `.env.example` para `.env`. Abra `.env` no editor e substitua `cole_sua_chave_aqui` pela sua chave da API. Não a envie por mensagem nem publique o arquivo.
-5. Inicie o servidor com `uvicorn src.main:app --reload`.
-6. Em outro terminal ou navegador, abra `http://127.0.0.1:8000/health`. Deve aparecer `"provider_configured": true`.
-7. Abra `http://127.0.0.1:8000`, selecione uma foto comum e pequena, e pergunte algo verificável como “Quais objetos aparecem?”. Evite fotos pessoais ou sensíveis.
-8. Confirme que a resposta faz sentido. Se der erro, confira o terminal e a seção de solução de problemas. Não compartilhe a chave em capturas de tela.
-
-### Solução de problemas rápida
-
-- `provider_configured: false`: confira se o arquivo chama-se exatamente `.env`, está na pasta do projeto e tem `MODEL_PROVIDER=openai` e `OPENAI_API_KEY` preenchida.
-- Erro de autenticação: confirme que a chave foi criada na plataforma de API e que a conta tem acesso/faturamento configurado; ChatGPT Plus não inclui automaticamente créditos da API.
-- Limite temporário: aguarde e confira cotas e limites no painel da API.
-- Resposta muito lenta: tente imagem menor ou reduza `MODEL_TIMEOUT_SECONDS`/`MODEL_MAX_OUTPUT_TOKENS` conforme o caso.
-- Nunca cole a chave em issues, prints públicos ou no GitHub. Se ela vazar, revogue-a no painel.
-
-## Variáveis
-
-| Variável | Uso |
-|---|---|
-| `MODEL_PROVIDER` | `openai` ou `ollama`; em branco deixa o MVP sem geração real |
-| `MODEL_NAME` | Modelo multimodal habilitado na conta ou instalado localmente |
-| `OPENAI_API_KEY` | Segredo só no servidor; obrigatório para OpenAI |
-| `OPENAI_BASE_URL` | Endpoint OpenAI (HTTPS obrigatório) |
-| `OLLAMA_BASE_URL` | Endpoint local (localhost) ou HTTPS |
-| `MAX_UPLOAD_MB` | Tamanho máximo, 1–20 MB (padrão 10) |
-| `MAX_QUESTION_CHARS` | Comprimento máximo da pergunta |
-| `MODEL_TIMEOUT_SECONDS` | Timeout HTTP, 1–300 s |
-| `MODEL_MAX_OUTPUT_TOKENS` | Limite de resposta, 1–4096 |
-
-## Segurança, privacidade e limites
-
-- Até 10 MB por padrão; somente JPEG, PNG ou WebP. Há validação de assinatura do arquivo, além do MIME informado.
-- A imagem é lida em memória e não é persistida pela aplicação. Ao selecionar OpenAI, a imagem e pergunta são enviadas ao provedor. Revise retenção, controles de dados, localização, termos e consentimento do provedor antes de uso com informações pessoais/sensíveis.
-- Não registramos prompt, imagem, chave ou corpo de erro do provedor. Use HTTPS, restrinja acesso e configure limites de gastos/concorrência em produção.
-- Uma imagem até o limite de upload ainda pode consumir tokens de imagem; `detail=auto` ajuda o serviço a processá-la, não garante custo fixo.
-- Não há autenticação, rate limiting, antivírus nem garantia de precisão no MVP. Não o exponha publicamente sem essas salvaguardas.
-
-## Fontes oficiais consultadas (2026-11-13)
-
-- OpenAI, preços da API: https://developers.openai.com/api/docs/pricing/
-- OpenAI, modelo GPT-4o mini e preços/capacidades: https://developers.openai.com/api/docs/models/gpt-4o-mini
-- OpenAI, guia oficial de imagens e visão: https://developers.openai.com/api/docs/guides/images-vision
-- OpenAI, API Responses: https://developers.openai.com/api/docs/guides/text?api-mode=responses
-- Ollama, biblioteca Llama 3.2 Vision (tamanhos e downloads): https://ollama.com/library/llama3.2-vision
-- Meta, licença e termos Llama 3.2: https://www.llama.com/llama3_2/license/
-- Ollama, documentação da API: https://github.com/ollama/ollama/blob/main/docs/api.md
-- Ollama, instalação: https://ollama.com/download
-- FastAPI, upload de arquivos: https://fastapi.tiangolo.com/tutorial/request-files/
-
-Preços, disponibilidade, políticas, modelos e termos mudam. Os valores listados são referência oficial consultada na data acima e não incluem necessariamente custo de visão/imagem, impostos, hospedagem ou câmbio. Confirme na página de preços antes de tomar decisão.
-
-## Estrutura
-
-```text
-lunai/
-├── README.md
-├── .env.example
-├── requirements.txt
-├── tests/
-└── src/
-    ├── main.py
-    └── static/index.html
+```bash
+pytest -q
 ```
 
-## Avaliação manual de qualidade
+A suíte valida rotas estáticas, cabeçalhos de segurança, verificação de assinaturas binárias (PNG/JPEG/WebP), validação de histórico multi-turno, rate limiting (`Retry-After`), streaming SSE e os quatro adaptadores de provedores de IA.
 
-Use `tests/evaluation_cases.json` como roteiro, substituindo os nomes ilustrativos por imagens locais. Não coloque imagens privadas no repositório. Comece com 5–10 imagens não sensíveis e confira cada resposta contra a imagem, marcando os critérios esperados como passou/falhou. Registre apenas o caso, o critério e uma nota; evite armazenar imagem, resposta com dados pessoais ou credenciais. Repita as mesmas perguntas após mudanças e compare qualidade, latência e custo aproximado no painel do provedor.
+---
 
-Avalie especialmente: identificação dos elementos principais, contagem, leitura de texto, distinção entre observação e inferência, e capacidade de admitir incerteza. A saída do modelo não é prova: confirme fatos importantes por outra fonte. A avaliação é manual; o conjunto de exemplos não executa chamadas ao modelo nem envia dados.
+## Solução Rápida do Erro HTTP 502 na Vercel
+
+Se o deploy em `vercel.app` exibir **`"Falha de autenticação no provedor de IA"`**:
+1. Abra o painel do projeto na **Vercel → Settings → Environment Variables**.
+2. Caso prefira usar o **Google Gemini** gratuitamente, defina `MODEL_PROVIDER=gemini`, `MODEL_NAME=gemini-helium` e `GEMINI_API_KEY=<sua_chave>`.
+3. Caso use **OpenAI**, verifique se `OPENAI_API_KEY` não possui espaços ou aspas ao redor e se a conta da API possui saldo/créditos ativos (separados do ChatGPT Plus). Se estiver usando outro provedor compatível em `OPENAI_BASE_URL`, mude `MODEL_PROVIDER` para `openai_chat`.
+4. Faça um **Redeploy** na Vercel para aplicar as variáveis atualizadas.
+
+---
+
+## Variáveis de Ambiente
+
+| Variável | Descrição | Padrão |
+|---|---|---|
+| `MODEL_PROVIDER` | `gemini`, `openai`, `openai_chat` ou `ollama` (vazio = modo demonstração) | `""` |
+| `MODEL_NAME` | Identificador do modelo multimodal | Automático por provedor |
+| `GEMINI_API_KEY` | Chave do Google AI Studio (quando `MODEL_PROVIDER=gemini`) | `""` |
+| `OPENAI_API_KEY` | Chave da OpenAI ou provedor compatível (`openai` / `openai_chat`) | `""` |
+| `OPENAI_BASE_URL` | Endpoint HTTPS da API OpenAI/compatível | `https://api.openai.com/v1` |
+| `OLLAMA_BASE_URL` | Endpoint local ou HTTPS do Ollama | `http://127.0.0.1:11434` |
+| `MAX_UPLOAD_MB` | Limite máximo de upload no servidor (`1`–`20` MB) | `10` |
+| `MAX_QUESTION_CHARS` | Limite de caracteres por pergunta (`1`–`10000`) | `2000` |
+| `MAX_HISTORY_TURNS` | Pares de turnos anteriores enviados em perguntas de acompanhamento | `6` |
+| `MODEL_TIMEOUT_SECONDS` | Timeout HTTP para o provedor (`1`–`300` s) | `60` |
+| `MODEL_MAX_OUTPUT_TOKENS` | Máximo de tokens gerados por resposta (`1`–`4096`) | `800` |
+| `RATE_LIMIT_REQUESTS` | Máximo de pedidos por janela por cliente | `15` |
+| `RATE_LIMIT_WINDOW_SECONDS` | Janela do limitador em segundos | `60` |
+| `TRUST_PROXY_HEADERS` | Usa `X-Real-IP` / `X-Forwarded-For` atrás de proxy confiável | `false` |
