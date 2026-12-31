@@ -1,0 +1,27 @@
+# Variáveis de ambiente e segredos (NUNCA versionar chaves reais)
+.env
+.env.*
+!.env.example
+
+# Ambientes virtuais Python
+.venv/
+venv/
+ENV/
+
+# Bytecode e caches Python / Pytest / Ruff / Mypy
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Vercel e editores
+.vercel/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

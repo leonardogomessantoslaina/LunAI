@@ -1,0 +1,10 @@
+[project]
+name = "lunai"
+version = "0.3.0"
+description = "Assistente visual em português para análise e conversa sobre imagens"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
